@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ODOM1 Advanced Telemetry</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;600;800&display=swap');
+
+:root {
+  --bg: #0a0e1a;
+  --panel: #111827;
+  --border: #1f2d45;
+  --accent1: #00f5c4;
+  --accent2: #ff6b6b;
+  --accent3: #a78bfa;
+  --text: #c9d6e8;
+  --dim: #4a5568;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Exo 2', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem 1rem;
+  gap: 2rem;
+}
+
+header { text-align: center; }
+header h1 {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--accent1);
+  letter-spacing: 0.2em;
+  text-shadow: 0 0 30px rgba(0,245,196,0.4);
+}
+header p { color: var(--dim); font-family: 'Share Tech Mono', monospace; font-size: 0.8rem; margin-top: 4px; }
+
+.status-bar {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--dim);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.4rem 1.2rem;
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; margin-right: 6px; }
+.dot.live { background: var(--accent1); box-shadow: 0 0 8px var(--accent1); animation: pulse 1s infinite; }
+.dot.error { background: var(--accent2); }
+.dot.paused { background: #fbbf24; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2.5rem;
+}
+.card {
+  background: var(--panel);
+  border: 3px solid var(--border);
+  border-radius: 50%;
+  width: 14cm;
+  height: 14cm;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 0.4rem;
+  transition: transform 0.2s;
+}
+.card:hover { transform: scale(1.02); }
+.card.v1 { border-color: var(--accent1); box-shadow: 0 0 30px rgba(0,245,196,0.15), inset 0 0 40px rgba(0,245,196,0.03); }
+.card.v2 { border-color: var(--accent2); box-shadow: 0 0 30px rgba(255,107,107,0.15), inset 0 0 40px rgba(255,107,107,0.03); }
+.card-label { font-family: 'Share Tech Mono', monospace; font-size: 0.85rem; letter-spacing: 0.2em; color: var(--dim); }
+.card-val { font-family: 'Share Tech Mono', monospace; font-size: 3.2rem; line-height: 1; transition: transform 0.15s, filter 0.15s; }
+.card.v1 .card-val { color: var(--accent1); }
+.card.v2 .card-val { color: var(--accent2); }
+.card-val.bump { transform: scale(1.12); filter: brightness(1.6); }
+.card-stats { font-family: 'Share Tech Mono', monospace; font-size: 0.82rem; color: var(--text); display: grid; gap: 0.25rem; margin-top: 0.3rem; }
+.card-stats span { color: var(--dim); margin-right: 4px; }
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 1000px;
+}
+.chart-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.2rem;
+}
+.chart-box.wide { grid-column: 1 / -1; }
+.chart-title {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--dim);
+  margin-bottom: 0.8rem;
+}
+#posCanvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: #0d1220;
+  display: block;
+}
+
+.data-section {
+  width: 100%;
+  max-width: 1000px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.2rem;
+  margin-bottom: 2rem;
+}
+.data-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.data-header-left {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--dim);
+}
+.data-header-left b { color: var(--accent1); margin-left: 0.5rem; }
+.btn-group { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.btn {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  padding: 0.4rem 0.9rem;
+  border-radius: 5px;
+  border: 1px solid;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: transparent;
+}
+.btn-pause  { color: #fbbf24; border-color: #fbbf24; }
+.btn-pause:hover  { background: rgba(251,191,36,0.12); }
+.btn-pause.active { background: rgba(251,191,36,0.18); }
+.btn-clear  { color: var(--accent2); border-color: var(--accent2); }
+.btn-clear:hover  { background: rgba(255,107,107,0.12); }
+.btn-export { color: var(--accent1); border-color: var(--accent1); }
+.btn-export:hover { background: rgba(0,245,196,0.12); }
+
+.table-wrap {
+  overflow-x: auto;
+  max-height: 320px;
+  overflow-y: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.table-wrap::-webkit-scrollbar { width: 5px; height: 5px; }
+.table-wrap::-webkit-scrollbar-track { background: var(--bg); }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; }
+thead th {
+  background: #0d1525;
+  color: var(--dim);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+tbody tr { border-bottom: 1px solid rgba(31,45,69,0.5); transition: background 0.15s; }
+tbody tr:hover { background: rgba(255,255,255,0.025); }
+tbody tr.new-row { animation: rowIn 0.4s ease; }
+@keyframes rowIn { from { background: rgba(0,245,196,0.1); } to { background: transparent; } }
+tbody td { padding: 0.45rem 0.8rem; white-space: nowrap; color: var(--text); }
+
+td.c-time { color: var(--dim); }
+td.c-tl   { color: var(--accent1); font-weight: bold; }
+td.c-tr   { color: var(--accent2); font-weight: bold; }
+td.c-dl   { color: #60d9c8; }
+td.c-dr   { color: #e08a8a; }
+td.c-vl   { color: #5eead4; }
+td.c-vr   { color: #fca5a5; }
+td.c-x    { color: #7dd3fc; }
+td.c-y    { color: #f9a8d4; }
+td.c-th   { color: var(--accent3); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ ODOM1</h1>
+  <p>DIFFERENTIAL ODOMETRY · 50ms SAMPLING · WHEEL BASE 300mm</p>
+</header>
+
+<div class="status-bar">
+  <span><span class="dot" id="dot"></span><span id="statusTxt">Conectando...</span></span>
+  <span id="tsLabel">—</span>
+</div>
+
+<div class="cards">
+  <div class="card v1">
+    <div class="card-label">◈ RUEDA L</div>
+    <div class="card-val" id="distL">0.000 m</div>
+    <div class="card-stats">
+      <div><span>TICKS:</span><b id="tickL">0</b></div>
+      <div><span>VEL:</span><b id="velL">0.000</b> m/s</div>
+    </div>
+  </div>
+  <div class="card v2">
+    <div class="card-label">◈ RUEDA R</div>
+    <div class="card-val" id="distR">0.000 m</div>
+    <div class="card-stats">
+      <div><span>TICKS:</span><b id="tickR">0</b></div>
+      <div><span>VEL:</span><b id="velR">0.000</b> m/s</div>
+    </div>
+  </div>
+</div>
+
+<div class="charts-grid">
+  <div class="chart-box">
+    <div class="chart-title">▸ VELOCIDAD L vs R (m/s)</div>
+    <canvas id="velChart"></canvas>
+  </div>
+  <div class="chart-box">
+    <div class="chart-title">▸ TICKS ACUMULADOS</div>
+    <canvas id="tickChart"></canvas>
+  </div>
+  <div class="chart-box wide">
+    <div class="chart-title">▸ POSICIÓN XY DEL ROBOT (odometría diferencial)</div>
+    <canvas id="posCanvas"></canvas>
+  </div>
+</div>
+
+<div class="data-section">
+  <div class="data-header">
+    <div class="data-header-left">
+      ▸ DATOS GUARDADOS
+      <b id="rowCount">0</b> registros
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-pause" id="btnPause" onclick="togglePause()">⏸ PAUSAR</button>
+      <button class="btn btn-clear" onclick="clearData()">✕ LIMPIAR</button>
+      <button class="btn btn-export" onclick="exportCSV()">↓ EXPORTAR CSV</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>HORA</th>
+          <th>TICKS L</th>
+          <th>TICKS R</th>
+          <th>DIST L (m)</th>
+          <th>DIST R (m)</th>
+          <th>VEL L (m/s)</th>
+          <th>VEL R (m/s)</th>
+          <th>POS X (m)</th>
+          <th>POS Y (m)</th>
+          <th>θ (°)</th>
+        </tr>
+      </thead>
+      <tbody id="dataBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const API_URL      = "http://localhost:3001/odom1";
+const INTERVAL_MS  = 50;
+const TICK_PER_REV = 20;
+const WHEEL_DIAM_M = 0.14;
+const M_POR_TICK   = (Math.PI * WHEEL_DIAM_M) / TICK_PER_REV;
+const WHEEL_BASE   = 0.30;
+
+const SAVE_EVERY = 10;
+let sampleCount = 0;
+
+let prevTickL = 0, prevTickR = 0;
+let prevDistL = 0, prevDistR = 0;
+let posX = 0, posY = 0, theta = 0;
+const trajectory = [{ x: 0, y: 0 }];
+const MAX_TRAY = 600;
+const MAX_PTS  = 60;
+
+const savedData = [];
+let paused = false;
+let rowCounter = 0;
+
+const velChart = new Chart(document.getElementById("velChart").getContext("2d"), {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [
+      { label: "Vel L (m/s)", data: [], borderColor: "#00f5c4", backgroundColor: "rgba(0,245,196,0.06)", borderWidth: 2, tension: 0.4, fill: true, pointRadius: 0 },
+      { label: "Vel R (m/s)", data: [], borderColor: "#ff6b6b", backgroundColor: "rgba(255,107,107,0.06)", borderWidth: 2, tension: 0.4, fill: true, pointRadius: 0 }
+    ]
+  },
+  options: {
+    animation: false,
+    plugins: { legend: { labels: { color: "#c9d6e8", font: { family: "monospace", size: 11 } } } },
+    scales: {
+      x: { ticks: { color: "#4a5568", font: { size: 9 } }, grid: { color: "#1f2d45" } },
+      y: { beginAtZero: true, ticks: { color: "#4a5568" }, grid: { color: "#1f2d45" } }
+    }
+  }
+});
+
+const tickChart = new Chart(document.getElementById("tickChart").getContext("2d"), {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [
+      { label: "Ticks L", data: [], borderColor: "#00f5c4", borderWidth: 2, tension: 0.4, fill: false, pointRadius: 0 },
+      { label: "Ticks R", data: [], borderColor: "#ff6b6b", borderWidth: 2, tension: 0.4, fill: false, pointRadius: 0 }
+    ]
+  },
+  options: {
+    animation: false,
+    plugins: { legend: { labels: { color: "#c9d6e8", font: { family: "monospace", size: 11 } } } },
+    scales: {
+      x: { ticks: { color: "#4a5568", font: { size: 9 } }, grid: { color: "#1f2d45" } },
+      y: { beginAtZero: true, ticks: { color: "#4a5568" }, grid: { color: "#1f2d45" } }
+    }
+  }
+});
+
+const posCanvas = document.getElementById("posCanvas");
+const pc = posCanvas.getContext("2d");
+
+function drawPosition() {
+  const W = posCanvas.offsetWidth;
+  posCanvas.width = W; posCanvas.height = W;
+  const H = W;
+  pc.fillStyle = "#0d1220"; pc.fillRect(0, 0, W, H);
+  if (trajectory.length < 2) return;
+
+  let minX = -0.5, maxX = 0.5, minY = -0.5, maxY = 0.5;
+  for (const p of trajectory) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  const range   = Math.max(maxX - minX, maxY - minY) * 1.2;
+  const cx      = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const padding = 50;
+  const scale   = (W - padding * 2) / range;
+  function toScreen(x, y) { return { sx: W/2 + (x-cx)*scale, sy: H/2 - (y-cy)*scale }; }
+
+  const G = 8;
+  pc.strokeStyle = "#141e30"; pc.lineWidth = 1;
+  for (let i = 0; i <= G; i++) {
+    const gx = padding + (i/G)*(W-padding*2), gy = padding + (i/G)*(H-padding*2);
+    pc.beginPath(); pc.moveTo(gx,padding); pc.lineTo(gx,H-padding); pc.stroke();
+    pc.beginPath(); pc.moveTo(padding,gy); pc.lineTo(W-padding,gy); pc.stroke();
+  }
+  const o = toScreen(0,0);
+  pc.strokeStyle = "#1e3a5a"; pc.lineWidth = 1.5;
+  if (o.sx>padding && o.sx<W-padding) { pc.beginPath(); pc.moveTo(o.sx,padding); pc.lineTo(o.sx,H-padding); pc.stroke(); }
+  if (o.sy>padding && o.sy<H-padding) { pc.beginPath(); pc.moveTo(padding,o.sy); pc.lineTo(W-padding,o.sy); pc.stroke(); }
+  pc.fillStyle="#2a3a5a"; pc.font=`${Math.round(W*0.022)}px monospace`; pc.textAlign="center";
+  for (let i=0;i<=G;i++) { const wx=cx-range/2+(i/G)*range, gx=padding+(i/G)*(W-padding*2); pc.fillText(wx.toFixed(2)+"m",gx,H-padding+14); }
+  for (let i = 1; i < trajectory.length; i++) {
+    const t = i/trajectory.length;
+    pc.strokeStyle = `rgba(0,${Math.round(150+t*95)},${Math.round(100+t*96)},${0.3+t*0.7})`;
+    pc.lineWidth = 1+t*2.5;
+    const a=toScreen(trajectory[i-1].x,trajectory[i-1].y), b=toScreen(trajectory[i].x,trajectory[i].y);
+    pc.beginPath(); pc.moveTo(a.sx,a.sy); pc.lineTo(b.sx,b.sy); pc.stroke();
+  }
+  const p0=toScreen(trajectory[0].x,trajectory[0].y);
+  pc.fillStyle="#a78bfa"; pc.shadowColor="#a78bfa"; pc.shadowBlur=10;
+  pc.beginPath(); pc.arc(p0.sx,p0.sy,7,0,Math.PI*2); pc.fill(); pc.shadowBlur=0;
+  const pN=toScreen(posX,posY), AL=16;
+  pc.save(); pc.translate(pN.sx,pN.sy); pc.rotate(-theta);
+  pc.fillStyle="#00f5c4"; pc.shadowColor="#00f5c4"; pc.shadowBlur=16;
+  pc.beginPath(); pc.moveTo(AL,0); pc.lineTo(-AL*.5,AL*.5); pc.lineTo(-AL*.5,-AL*.5); pc.closePath(); pc.fill();
+  pc.restore();
+  pc.textAlign="left"; pc.font=`bold ${Math.round(W*0.026)}px 'Share Tech Mono',monospace`;
+  pc.fillStyle="#4a6a9a"; pc.fillText(`X: ${posX.toFixed(3)} m`,padding,padding-10);
+  pc.fillStyle="#ff6b6b"; pc.fillText(`Y: ${posY.toFixed(3)} m`,padding+W*0.22,padding-10);
+  pc.fillStyle="#a78bfa"; pc.fillText(`θ: ${(theta*180/Math.PI).toFixed(1)}°`,padding+W*0.44,padding-10);
+}
+
+function addRow(entry) {
+  rowCounter++;
+  savedData.push(entry);
+  document.getElementById("rowCount").textContent = savedData.length;
+
+  const tbody = document.getElementById("dataBody");
+  const tr = document.createElement("tr");
+  tr.className = "new-row";
+  tr.innerHTML = `
+    <td class="c-time">${rowCounter}</td>
+    <td class="c-time">${entry.hora}</td>
+    <td class="c-tl">${entry.tickL}</td>
+    <td class="c-tr">${entry.tickR}</td>
+    <td class="c-dl">${entry.distL}</td>
+    <td class="c-dr">${entry.distR}</td>
+    <td class="c-vl">${entry.velL}</td>
+    <td class="c-vr">${entry.velR}</td>
+    <td class="c-x">${entry.x}</td>
+    <td class="c-y">${entry.y}</td>
+    <td class="c-th">${entry.theta}</td>
+  `;
+  tbody.insertBefore(tr, tbody.firstChild);
+}
+
+function togglePause() {
+  paused = !paused;
+  const btn = document.getElementById("btnPause");
+  btn.textContent = paused ? "▶ REANUDAR" : "⏸ PAUSAR";
+  btn.classList.toggle("active", paused);
+  document.getElementById("dot").className = paused ? "dot paused" : "dot live";
+  document.getElementById("statusTxt").textContent = paused ? "PAUSADO · grabación detenida" : "CONECTADO · " + API_URL;
+}
+
+function clearData() {
+  if (!confirm("¿Limpiar todos los datos guardados?")) return;
+  savedData.length = 0;
+  rowCounter = 0;
+  document.getElementById("dataBody").innerHTML = "";
+  document.getElementById("rowCount").textContent = "0";
+}
+
+function exportCSV() {
+  if (savedData.length === 0) { alert("No hay datos para exportar."); return; }
+  const header = ["#","Hora","Ticks_L","Ticks_R","Dist_L_m","Dist_R_m","Vel_L_ms","Vel_R_ms","Pos_X_m","Pos_Y_m","Theta_deg"];
+  const rows = savedData.map((e, i) =>
+    [i+1, e.hora, e.tickL, e.tickR, e.distL, e.distR, e.velL, e.velR, e.x, e.y, e.theta].join(",")
+  );
+  const csv = [header.join(","), ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href = url;
+  a.download = `odom1_${new Date().toISOString().slice(0,19).replace(/:/g,"-")}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+let prevTL = 0, prevTR = 0;
+function bump(id) {
+  const el = document.getElementById(id);
+  el.classList.add("bump");
+  setTimeout(() => el.classList.remove("bump"), 200);
+}
+
+async function fetchData() {
+  if (paused) return;
+  try {
+    const res  = await fetch(API_URL);
+    const json = await res.json();
+    const tickL = json.ruedaL, tickR = json.ruedaR;
+    const ts    = new Date(json.timestamp).toLocaleTimeString();
+
+    const distL = tickL * M_POR_TICK;
+    const distR = tickR * M_POR_TICK;
+    const velL  = (distL - prevDistL) / (INTERVAL_MS / 1000);
+    const velR  = (distR - prevDistR) / (INTERVAL_MS / 1000);
+
+    const dL = (tickL - prevTickL) * M_POR_TICK;
+    const dR = (tickR - prevTickR) * M_POR_TICK;
+    theta += (dR - dL) / WHEEL_BASE;
+    posX  += ((dL+dR)/2) * Math.cos(theta);
+    posY  += ((dL+dR)/2) * Math.sin(theta);
+
+    trajectory.push({ x: posX, y: posY });
+    if (trajectory.length > MAX_TRAY) trajectory.shift();
+
+    if (tickL !== prevTL) bump("distL");
+    if (tickR !== prevTR) bump("distR");
+    prevTL = tickL; prevTR = tickR;
+    document.getElementById("tickL").textContent = tickL;
+    document.getElementById("distL").textContent = distL.toFixed(3) + " m";
+    document.getElementById("velL").textContent  = velL.toFixed(3);
+    document.getElementById("tickR").textContent = tickR;
+    document.getElementById("distR").textContent = distR.toFixed(3) + " m";
+    document.getElementById("velR").textContent  = velR.toFixed(3);
+
+    velChart.data.labels.push(ts);
+    velChart.data.datasets[0].data.push(+velL.toFixed(4));
+    velChart.data.datasets[1].data.push(+velR.toFixed(4));
+    if (velChart.data.labels.length > MAX_PTS) { velChart.data.labels.shift(); velChart.data.datasets.forEach(d=>d.data.shift()); }
+    velChart.update();
+
+    tickChart.data.labels.push(ts);
+    tickChart.data.datasets[0].data.push(tickL);
+    tickChart.data.datasets[1].data.push(tickR);
+    if (tickChart.data.labels.length > MAX_PTS) { tickChart.data.labels.shift(); tickChart.data.datasets.forEach(d=>d.data.shift()); }
+    tickChart.update();
+
+    drawPosition();
+
+    sampleCount++;
+    if (sampleCount % SAVE_EVERY === 0) {
+      addRow({
+        hora:  ts,
+        tickL, tickR,
+        distL: distL.toFixed(4),
+        distR: distR.toFixed(4),
+        velL:  velL.toFixed(4),
+        velR:  velR.toFixed(4),
+        x:     posX.toFixed(4),
+        y:     posY.toFixed(4),
+        theta: (theta * 180 / Math.PI).toFixed(2),
+      });
+    }
+
+    document.getElementById("dot").className = "dot live";
+    document.getElementById("statusTxt").textContent = "CONECTADO · " + API_URL;
+    document.getElementById("tsLabel").textContent = ts;
+
+    prevTickL = tickL; prevTickR = tickR;
+    prevDistL = distL; prevDistR = distR;
+
+  } catch (e) {
+    document.getElementById("dot").className = "dot error";
+    document.getElementById("statusTxt").textContent = "ERROR · No se puede conectar";
+  }
+}
+
+fetchData();
+setInterval(fetchData, INTERVAL_MS);
+</script>
+</body>
+</html>
